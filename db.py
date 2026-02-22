@@ -5,7 +5,7 @@ def get_connection():
     return psycopg.connect(
         host="localhost",
         dbname="hostel_db",
-        user="postgres",
+        user="dummy",
         password="1234",
         port=5432
     )
