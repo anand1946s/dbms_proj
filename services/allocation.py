@@ -1,100 +1,111 @@
-from db import get_connection
-
+from datetime import datetime
+from bson import ObjectId
+from db.connection import db
 
 def allocate_room(student_id, room_id, staff_id):
-    with get_connection() as conn:
-        with conn.cursor() as cur:
 
-            # 1️⃣ Check if student already allocated (active)
-            cur.execute("""
-                SELECT id FROM allocations
-                WHERE student_id = %s AND vacated_date IS NULL
-            """, (student_id,))
-            if cur.fetchone():
-                raise Exception("Student already allocated to a room.")
+    student_id = ObjectId(student_id)
+    room_id = ObjectId(room_id)
+    staff_id = ObjectId(staff_id)
 
-            # 2️⃣ Check room status and capacity
-            cur.execute("""
-                SELECT capacity, status FROM rooms WHERE id = %s
-            """, (room_id,))
-            room = cur.fetchone()
+    # check student exist
+    student = db.students.find_one({"_id": student_id})
+    if not student:
+        raise ValueError("Student does not exist")
 
-            if not room:
-                raise Exception("Room does not exist.")
+    if student["status"] != "active":
+        raise ValueError("Student is not active")
 
-            capacity, status = room
+    # check room exist
+    room = db.rooms.find_one({"_id": room_id})
+    if not room:
+        raise ValueError("Room does not exist")
 
-            if status == "maintenance":
-                raise Exception("Room is under maintenance.")
+    # check staff exist
+    staff = db.staff.find_one({"_id": staff_id})
+    if not staff:
+        raise ValueError("Staff does not exist")
 
-            # 3️⃣ Count current occupants
-            cur.execute("""
-                SELECT COUNT(*) FROM allocations
-                WHERE room_id = %s AND vacated_date IS NULL
-            """, (room_id,))
-            current_count = cur.fetchone()[0]
+    # no double allocation
+    existing = db.allocations.find_one({
+        "student_id": student_id,
+        "vacated_date": None
+    })
 
-            if current_count >= capacity:
-                raise Exception("Room is full.")
+    if existing:
+        raise ValueError("Student already has an active allocation")
 
-            # 4️⃣ Insert allocation
-            cur.execute("""
-                INSERT INTO allocations (student_id, room_id, allocated_by)
-                VALUES (%s, %s, %s)
-                RETURNING id
-            """, (student_id, room_id, staff_id))
+    # room capacity check
+    current_count = db.allocations.count_documents({
+        "room_id": room_id,
+        "vacated_date": None
+    })
 
-            allocation_id = cur.fetchone()[0]
+    if current_count >= room["capacity"]:
+        raise ValueError("Room is full")
 
-            # 5️⃣ If room becomes full, update status
-            if current_count + 1 == capacity:
-                cur.execute("""
-                    UPDATE rooms SET status = 'full' WHERE id = %s
-                """, (room_id,))
+    # inserting
+    db.allocations.insert_one({
+        "student_id": student_id,
+        "room_id": room_id,
+        "allocated_date": datetime.utcnow(),
+        "vacated_date": None,
+        "allocated_by": staff_id
+    })
 
-        conn.commit()
-        return allocation_id
-    
+    # update room status
+    if current_count + 1 >= room["capacity"]:
+        db.rooms.update_one(
+            {"_id": room_id},
+            {"$set": {"status": "full"}}
+        )
+
+    return "Room allocated successfully"
+
 def vacate_room(student_id):
-    with get_connection() as conn:
-        with conn.cursor() as cur:
 
-            # Find active allocation
-            cur.execute("""
-                SELECT id, room_id FROM allocations
-                WHERE student_id = %s AND vacated_date IS NULL
-            """, (student_id,))
-            allocation = cur.fetchone()
+    student_id = ObjectId(student_id)
 
-            if not allocation:
-                raise Exception("Student is not currently allocated.")
+    allocation = db.allocations.find_one({
+        "student_id": student_id,
+        "vacated_date": None
+    })
 
-            allocation_id, room_id = allocation
+    if not allocation:
+        raise ValueError("No active allocation found")
 
-            # Mark vacated
-            cur.execute("""
-                UPDATE allocations
-                SET vacated_date = CURRENT_DATE
-                WHERE id = %s
-            """, (allocation_id,))
+    room_id = allocation["room_id"]
 
-            # Update room status back to available
-            cur.execute("""
-                UPDATE rooms
-                SET status = 'available'
-                WHERE id = %s
-            """, (room_id,))
+    # Mark as vacated
+    db.allocations.update_one(
+        {"_id": allocation["_id"]},
+        {"$set": {"vacated_date": datetime.utcnow()}}
+    )
 
-        conn.commit()
+    # Check room occupancy after vacating
+    remaining = db.allocations.count_documents({
+        "room_id": room_id,
+        "vacated_date": None
+    })
 
-def get_current_allocations():
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""
-                SELECT a.id, s.name, r.room_no, a.allocated_date
-                FROM allocations a
-                JOIN students s ON a.student_id = s.id
-                JOIN rooms r ON a.room_id = r.id
-                WHERE a.vacated_date IS NULL
-            """)
-            return cur.fetchall()
+    if remaining < db.rooms.find_one({"_id": room_id})["capacity"]:
+        db.rooms.update_one(
+            {"_id": room_id},
+            {"$set": {"status": "available"}}
+        )
+
+    return "Room vacated successfully"
+
+def get_student_allocation(student_id):
+    student_id = ObjectId(student_id)
+
+    allocation = db.allocations.find_one({
+        "student_id": student_id,
+        "vacated_date": None
+    })
+
+    return allocation
+
+
+def list_active_allocations():
+    return list(db.allocations.find({"vacated_date": None}))

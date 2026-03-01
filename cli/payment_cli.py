@@ -1,48 +1,126 @@
-from rich.prompt import Prompt
+from db.connection import db
 from rich.console import Console
+from rich.table import Table
+from rich.prompt import Prompt
+from bson import ObjectId
 from services.payment import (
     add_payment,
-    get_all_payments,
-    get_payments_by_student,
-    remove_payment
+    list_all_payments,
+    get_student_payments,
+    delete_payment
 )
 
 console = Console()
 
 
-def add_payment_cli():
-    student_id = int(Prompt.ask("Student ID"))
+def payment_menu():
+    while True:
+        console.clear()
+
+        console.print("[bold green]Payment Menu[/bold green]")
+        console.print("1. Add Payment")
+        console.print("2. List All Payments")
+        console.print("3. View Payments of Student")
+        console.print("4. Delete Payment")
+        console.print("5. Back")
+
+        choice = Prompt.ask("Select option")
+
+        if choice == "1":
+            add_payment_ui()
+        elif choice == "2":
+            list_payments_ui()
+        elif choice == "3":
+            student_payments_ui()
+        elif choice == "4":
+            delete_payment_ui()
+        elif choice == "5":
+            break
+        else:
+            console.print("[red]Invalid option[/red]")
+            console.input("Press Enter to continue...")
+
+def add_payment_ui():
+    student_id = Prompt.ask("Student ID")
     amount = float(Prompt.ask("Amount"))
     fee_type = Prompt.ask("Fee Type (room/mess/other)")
-    month = Prompt.ask("Month (e.g., Feb 2025)")
-    receipt_no = Prompt.ask("Receipt No")
+    month = Prompt.ask("Month (e.g. Feb 2025)")
+    receipt_no = Prompt.ask("Receipt Number")
 
-    payment_id = add_payment(student_id, amount, fee_type, month, receipt_no)
-    console.print(f"[green]Payment added. ID: {payment_id}[/green]")
+    try:
+        msg = add_payment(student_id, amount, fee_type, month, receipt_no)
+        console.print(f"[green]{msg}[/green]")
+    except Exception as e:
+        console.print(f"[red]{e}[/red]")
 
+    console.input("Press Enter to continue...")
 
-def view_all_payments_cli():
-    rows = get_all_payments()
-    for row in rows:
-        console.print(row)
+def list_payments_ui():
+    payments = list_all_payments()
 
+    table = Table(title="All Payments")
+    table.add_column("ID")
+    table.add_column("Student Name")
+    table.add_column("Amount")
+    table.add_column("Type")
+    table.add_column("Month")
+    table.add_column("Receipt")
 
-def view_student_payments_cli():
-    student_id = int(Prompt.ask("Student ID"))
-    rows = get_payments_by_student(student_id)
-    for row in rows:
-        console.print(row)
+    for p in payments:
+        student = db.students.find_one({"_id": p["student_id"]})
+        student_name = student["name"] if student else "Unknown"
 
+        table.add_row(
+            str(p["_id"]),
+            student_name,
+            str(p["amount"]),
+            p["fee_type"],
+            p.get("month", ""),
+            p["receipt_no"]
+        )
 
-def remove_payment_cli():
-    payment_id = int(Prompt.ask("Payment ID"))
-    remove_payment(payment_id)
-    console.print("[green]Payment removed[/green]")
+    console.print(table)
+    console.input("Press Enter to continue...")
 
+def student_payments_ui():
+    student_id = Prompt.ask("Enter Student ID")
 
-PAYMENT_MENU = {
-    "Add Payment": add_payment_cli,
-    "View All Payments": view_all_payments_cli,
-    "View Payments by Student": view_student_payments_cli,
-    "Remove Payment": remove_payment_cli,
-}
+    try:
+        payments = get_student_payments(student_id)
+
+        student = db.students.find_one({"_id": ObjectId(student_id)})
+        student_name = student["name"] if student else "Unknown"
+
+        table = Table(title=f"Payments of {student_name}")
+        table.add_column("ID")
+        table.add_column("Amount")
+        table.add_column("Type")
+        table.add_column("Month")
+        table.add_column("Receipt")
+
+        for p in payments:
+            table.add_row(
+                str(p["_id"]),
+                str(p["amount"]),
+                p["fee_type"],
+                p.get("month", ""),
+                p["receipt_no"]
+            )
+
+        console.print(table)
+
+    except Exception as e:
+        console.print(f"[red]{e}[/red]")
+
+    console.input("Press Enter to continue...")
+
+def delete_payment_ui():
+    payment_id = Prompt.ask("Enter Payment ID")
+
+    try:
+        delete_payment(payment_id)
+        console.print("[green]Payment deleted successfully[/green]")
+    except Exception as e:
+        console.print(f"[red]{e}[/red]")
+
+    console.input("Press Enter to continue...")

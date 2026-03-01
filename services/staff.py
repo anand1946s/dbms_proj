@@ -1,45 +1,59 @@
-from db import get_connection
+from bson import ObjectId
+from pymongo.errors import DuplicateKeyError
+from db.connection import db
+
+def create_staff(name, role, email):
+    if role not in ["admin", "warden"]:
+        raise ValueError("Invalid role")
+
+    staff = {
+        "name": name,
+        "role": role,
+        "email": email
+    }
+
+    try:
+        result = db.staff.insert_one(staff)
+        return str(result.inserted_id)
+    except DuplicateKeyError:
+        raise ValueError("Email already exists")
+    
+def get_staff(staff_id):
+    staff = db.staff.find_one({"_id": ObjectId(staff_id)})
+    if not staff:
+        raise ValueError("Staff not found")
+    return staff
 
 
-def add_staff(name, role, email):
-    """
-    role must be 'admin' or 'warden'
-    email must be unique
-    """
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""
-                INSERT INTO staff (name, role, email)
-                VALUES (%s, %s, %s)
-                RETURNING id
-            """, (name, role, email))
-            staff_id = cur.fetchone()[0]
-        conn.commit()
-        return staff_id
+def list_staff():
+    return list(db.staff.find())
 
+def update_staff(staff_id, update_data):
+    if "role" in update_data:
+        if update_data["role"] not in ["admin", "warden"]:
+            raise ValueError("Invalid role")
 
-def get_all_staff():
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT * FROM staff")
-            return cur.fetchall()
+    try:
+        result = db.staff.update_one(
+            {"_id": ObjectId(staff_id)},
+            {"$set": update_data}
+        )
+    except DuplicateKeyError:
+        raise ValueError("Email already exists")
 
+    if result.matched_count == 0:
+        raise ValueError("Staff not found")
+    
 
-def get_staff_by_id(staff_id):
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT * FROM staff WHERE id = %s",
-                (staff_id,)
-            )
-            return cur.fetchone()
+def delete_staff(staff_id):
+    allocation = db.allocations.find_one({
+        "allocated_by": ObjectId(staff_id)
+    })
 
+    if allocation:
+        raise ValueError("Cannot delete staff who performed allocations")
 
-def remove_staff(staff_id):
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "DELETE FROM staff WHERE id = %s",
-                (staff_id,)
-            )
-        conn.commit()
+    result = db.staff.delete_one({"_id": ObjectId(staff_id)})
+
+    if result.deleted_count == 0:
+        raise ValueError("Staff not found")

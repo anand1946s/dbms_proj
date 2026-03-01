@@ -1,51 +1,125 @@
-from rich.prompt import Prompt
+# cli/room_cli.py
+
 from rich.console import Console
+from rich.table import Table
+from rich.prompt import Prompt
+
 from services.room import (
-    add_room,
-    get_all_rooms,
-    update_room_status,
-    remove_room
+    create_room,
+    list_rooms,
+    get_room,
+    update_room,
+    delete_room
 )
 
 console = Console()
 
 
-def add_room_cli():
+def room_menu():
+    while True:
+        console.clear()
+
+        console.print("[bold green]Room Menu[/bold green]")
+        console.print("1. Add Room")
+        console.print("2. List Rooms")
+        console.print("3. View Room")
+        console.print("4. Update Room")
+        console.print("5. Delete Room")
+        console.print("6. Back")
+
+        choice = Prompt.ask("Select option")
+
+        if choice == "1":
+            add_room_ui()
+        elif choice == "2":
+            list_rooms_ui()
+        elif choice == "3":
+            view_room_ui()
+        elif choice == "4":
+            update_room_ui()
+        elif choice == "5":
+            delete_room_ui()
+        elif choice == "6":
+            break
+        else:
+            console.print("[red]Invalid option[/red]")
+            console.input("Press Enter to continue...")
+
+
+def add_room_ui():
     room_no = Prompt.ask("Room Number")
     floor = int(Prompt.ask("Floor"))
     room_type = Prompt.ask("Type (single/double/triple)")
     capacity = int(Prompt.ask("Capacity"))
 
-    room_id = add_room(room_no, floor, room_type, capacity)
-    console.print(f"[green]Room added with ID {room_id}[/green]")
+    try:
+        room_id = create_room(room_no, floor, room_type, capacity)
+        console.print(f"[green]Room created with ID: {room_id}[/green]")
+    except Exception as e:
+        console.print(f"[red]{e}[/red]")
 
+    console.input("Press Enter to continue...")
 
-def view_rooms_cli():
-    rows = get_all_rooms()
-    if not rows:
-        console.print("[yellow]No rooms found[/yellow]")
-        return
+def list_rooms_ui():
+    rooms = list_rooms()
 
-    for row in rows:
-        console.print(row)
+    table = Table(title="Rooms")
+    table.add_column("ID")
+    table.add_column("Room No")
+    table.add_column("Floor")
+    table.add_column("Type")
+    table.add_column("Capacity")
+    table.add_column("Status")
 
+    for r in rooms:
+        table.add_row(
+            str(r["_id"]),
+            r["room_no"],
+            str(r["floor"]),
+            r["type"],
+            str(r["capacity"]),
+            r.get("status", "")
+        )
 
-def update_room_status_cli():
-    room_id = int(Prompt.ask("Room ID"))
-    status = Prompt.ask("New Status (available/full/maintenance)")
-    update_room_status(room_id, status)
-    console.print("[green]Status updated[/green]")
+    console.print(table)
+    console.input("Press Enter to continue...")
 
+def view_room_ui():
+    room_id = Prompt.ask("Enter Room ID")
 
-def remove_room_cli():
-    room_id = int(Prompt.ask("Room ID"))
-    remove_room(room_id)
-    console.print("[green]Room removed[/green]")
+    try:
+        room = get_room(room_id)
+        console.print(room)
+    except Exception as e:
+        console.print(f"[red]{e}[/red]")
 
+    console.input("Press Enter to continue...")
 
-ROOM_MENU = {
-    "Add Room": add_room_cli,
-    "View Rooms": view_rooms_cli,
-    "Update Room Status": update_room_status_cli,
-    "Remove Room": remove_room_cli,
-}
+def update_room_ui():
+    room_id = Prompt.ask("Enter Room ID")
+
+    field = Prompt.ask("Field to update (room_no/floor/type/capacity/status)")
+    value = Prompt.ask("New value")
+
+    # convert numeric fields
+    if field in ["floor", "capacity"]:
+        value = int(value)
+
+    try:
+        update_room(room_id, {field: value})
+        console.print("[green]Room updated successfully[/green]")
+    except Exception as e:
+        console.print(f"[red]{e}[/red]")
+
+    console.input("Press Enter to continue...")
+
+def delete_room_ui():
+    room_id = Prompt.ask("Enter Room ID")
+
+    try:
+        delete_room(room_id)
+        console.print("[green]Room deleted successfully[/green]")
+    except Exception as e:
+        console.print(f"[red]{e}[/red]")
+
+    console.input("Press Enter to continue...")
