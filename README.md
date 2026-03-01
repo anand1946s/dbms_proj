@@ -1,6 +1,6 @@
 # Hostel Management CLI
 
-A terminal-based Hostel Management System built using **Python**, **PostgreSQL**, and **Rich** for dynamic CLI rendering.
+A terminal-based Hostel Management System built using **Python**, **MongoDB**, and **Rich** for dynamic CLI rendering.
 
 The system supports:
 
@@ -18,27 +18,15 @@ The system supports:
 Ensure the following are installed:
 
 - Python 3.10+
-- PostgreSQL (installed and running)
+- MongoDB community edition
+- Mongosh (running)
 - Git (optional)
 
 ---
 
 # Database Setup (Mandatory)
 
-Before running the application, create the database manually.
-
-1. Open PostgreSQL (psql or pgAdmin).
-2. Run:
-3. Ensure PostgreSQL credentials are:
-
-```python
-user : dummy
-password : 1234
-```
-
-```sql
-CREATE DATABASE hostel_db;
-```
+Mongo server must be running before opening the application
 
 # Setup
 
@@ -53,7 +41,7 @@ This script will automatically:
 
 1. Create venv
 2. install dependencies
-3. create tables
+3. create collections
 4. seed dummy data
 5. launch cli application
 
