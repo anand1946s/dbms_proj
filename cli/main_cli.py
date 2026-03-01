@@ -1,54 +1,51 @@
 from rich.console import Console
 from rich.panel import Panel
 from rich.prompt import Prompt
-from .menu_engine import run_menu, clear
-from .staff_cli import STAFF_MENU
-from .student_cli import STUDENT_MENU
-from cli.student_cli import STUDENT_MENU
-from .room_cli import ROOM_MENU
-from .allocation_cli import ALLOCATION_MENU
-from .payment_cli import PAYMENT_MENU
-from .complaint_cli import COMPLAINT_MENU
+
+from cli.staff_cli import staff_menu
+from cli.student_cli import student_menu
+from cli.room_cli import room_menu
+from cli.allocation_cli import allocation_menu
+from cli.payment_cli import payment_menu
 
 console = Console()
 
 
-ENTITY_REGISTRY = {
-    "Staff": STAFF_MENU,
-    "Students": STUDENT_MENU,
-    "Rooms": ROOM_MENU,
-    "Allocations": ALLOCATION_MENU,
-    "Payments": PAYMENT_MENU,
-    "Complaints": COMPLAINT_MENU,
-}
-
-
-def home():
+def main_menu():
     while True:
-        clear()
-        console.print(Panel.fit("Hostel Management CLI"))
+        console.clear()
 
-        entities = list(ENTITY_REGISTRY.keys())
+        console.print(
+            Panel.fit(
+                "[bold cyan]Hostel Management System[/bold cyan]\n"
+                "1. Staff\n"
+                "2. Students\n"
+                "3. Rooms\n"
+                "4. Allocations\n"
+                "5. Payments\n"
+                "6. Exit",
+                title="Main Menu"
+            )
+        )
 
-        for i, name in enumerate(entities, 1):
-            console.print(f"[{i}] {name}")
+        choice = Prompt.ask("Select an option")
 
-        console.print(f"[{len(entities) + 1}] Exit")
-
-        choice = Prompt.ask("\nSelect entity")
-
-        if not choice.isdigit():
-            continue
-
-        choice = int(choice)
-
-        if 1 <= choice <= len(entities):
-            entity = entities[choice - 1]
-            run_menu(f"{entity} Management", ENTITY_REGISTRY[entity])
-
-        elif choice == len(entities) + 1:
+        if choice == "1":
+            staff_menu()
+        elif choice == "2":
+            student_menu()
+        elif choice == "3":
+            room_menu()
+        elif choice == "4":
+            allocation_menu()
+        elif choice == "5":
+            payment_menu()
+        elif choice == "6":
             break
+        else:
+            console.print("[red]Invalid option[/red]")
+            console.input("Press Enter to continue...")
 
 
 if __name__ == "__main__":
-    home()
+    main_menu()

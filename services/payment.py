@@ -1,54 +1,52 @@
-from db import get_connection
+from datetime import datetime
+from bson import ObjectId
+from pymongo.errors import DuplicateKeyError
+from db.connection import db
 
 
 def add_payment(student_id, amount, fee_type, month, receipt_no):
-    """
-    fee_type must be: 'room', 'mess', 'other'
-    receipt_no must be unique
-    """
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""
-                INSERT INTO payments (student_id, amount, fee_type, month, receipt_no)
-                VALUES (%s, %s, %s, %s, %s)
-                RETURNING id
-            """, (student_id, amount, fee_type, month, receipt_no))
 
-            payment_id = cur.fetchone()[0]
+    student_id = ObjectId(student_id)
 
-        conn.commit()
-        return payment_id
+    # student should exist
+    student = db.students.find_one({"_id": student_id})
+    if not student:
+        raise ValueError("Student does not exist")
 
+    # validate amount
+    if amount <= 0:
+        raise ValueError("Amount must be positive")
 
-def get_all_payments():
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""
-                SELECT p.id, s.name, p.amount, p.fee_type, p.month, p.paid_on
-                FROM payments p
-                JOIN students s ON p.student_id = s.id
-                ORDER BY p.paid_on DESC
-            """)
-            return cur.fetchall()
+    # validate fee type
+    if fee_type not in ["room", "mess", "other"]:
+        raise ValueError("Invalid fee type")
 
+    payment = {
+        "student_id": student_id,
+        "amount": float(amount),
+        "fee_type": fee_type,
+        "month": month,
+        "paid_on": datetime.utcnow(),
+        "receipt_no": receipt_no
+    }
 
-def get_payments_by_student(student_id):
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""
-                SELECT id, amount, fee_type, month, paid_on
-                FROM payments
-                WHERE student_id = %s
-                ORDER BY paid_on DESC
-            """, (student_id,))
-            return cur.fetchall()
+    try:
+        db.payments.insert_one(payment)
+        return "Payment recorded successfully"
+    except DuplicateKeyError:
+        raise ValueError("Receipt number already exists")
+    
+def get_student_payments(student_id):
+    student_id = ObjectId(student_id)
 
+    return list(db.payments.find({"student_id": student_id}))
 
-def remove_payment(payment_id):
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "DELETE FROM payments WHERE id = %s",
-                (payment_id,)
-            )
-        conn.commit()
+def list_all_payments():
+    return list(db.payments.find())
+
+def delete_payment(payment_id):
+    result = db.payments.delete_one({"_id": ObjectId(payment_id)})
+
+    if result.deleted_count == 0:
+        raise ValueError("Payment not found")
+

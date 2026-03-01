@@ -1,59 +1,52 @@
-from db import get_connection
+from bson import ObjectId
+from db.connection import db
 
+def create_room(room_no, floor, room_type, capacity):
+    if room_type not in ["single", "double", "triple"]:
+        raise ValueError("Invalid room type")
 
-def add_room(room_no, floor, room_type, capacity, status="available"):
-    """
-    room_type must be: 'single', 'double', 'triple'
-    status must be: 'available', 'full', 'maintenance'
-    """
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("""
-                INSERT INTO rooms (room_no, floor, type, capacity, status)
-                VALUES (%s, %s, %s, %s, %s)
-                RETURNING id
-            """, (room_no, floor, room_type, capacity, status))
-            room_id = cur.fetchone()[0]
-        conn.commit()
-        return room_id
+    if capacity <= 0:
+        raise ValueError("Capacity must be positive")
 
+    room = {
+        "room_no": room_no,
+        "floor": floor,
+        "type": room_type,
+        "capacity": capacity,
+        "status": "available"
+    }
 
-def get_all_rooms():
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute("SELECT * FROM rooms")
-            return cur.fetchall()
+    result = db.rooms.insert_one(room)
+    return str(result.inserted_id)
 
+def get_room(room_id):
+    room = db.rooms.find_one({"_id": ObjectId(room_id)})
+    if not room:
+        raise ValueError("Room not found")
+    return room
 
-def get_room_by_id(room_id):
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT * FROM rooms WHERE id = %s",
-                (room_id,)
-            )
-            return cur.fetchone()
+def list_rooms():
+    return list(db.rooms.find())
 
+def update_room(room_id, update_data):
+    result = db.rooms.update_one(
+        {"_id": ObjectId(room_id)},
+        {"$set": update_data}
+    )
 
-def update_room_status(room_id, new_status):
-    """
-    new_status must be:
-    'available', 'full', 'maintenance'
-    """
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "UPDATE rooms SET status = %s WHERE id = %s",
-                (new_status, room_id)
-            )
-        conn.commit()
+    if result.matched_count == 0:
+        raise ValueError("Room not found")
+    
+def delete_room(room_id):
+    active_alloc = db.allocations.find_one({
+        "room_id": ObjectId(room_id),
+        "vacated_date": None
+    })
 
+    if active_alloc:
+        raise ValueError("Cannot delete room with active allocations")
 
-def remove_room(room_id):
-    with get_connection() as conn:
-        with conn.cursor() as cur:
-            cur.execute(
-                "DELETE FROM rooms WHERE id = %s",
-                (room_id,)
-            )
-        conn.commit()
+    result = db.rooms.delete_one({"_id": ObjectId(room_id)})
+
+    if result.deleted_count == 0:
+        raise ValueError("Room not found")
